@@ -1,29 +1,42 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-import 'package:solat_malaysia/main.dart';
+import 'package:solat_malaysia/models/prayer_time.dart';
+import 'package:solat_malaysia/utils/jakim_zones.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    await tester.pumpWidget(const SolatMalaysiaApp());
+  group('JakimZones.guessZoneForStateAndCity', () {
+    test('detects Federal Territories', () {
+      expect(JakimZones.guessZoneForStateAndCity('Kuala Lumpur', ''), 'WLY01');
+      expect(JakimZones.guessZoneForStateAndCity('Putrajaya', ''), 'WLY01');
+      expect(JakimZones.guessZoneForStateAndCity('Labuan', ''), 'WLY02');
+    });
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    test('matches state and city aliases', () {
+      expect(JakimZones.guessZoneForStateAndCity('Penang', 'George Town'), 'PNG01');
+      expect(JakimZones.guessZoneForStateAndCity('Malacca', 'Melaka'), 'MLK01');
+      expect(JakimZones.guessZoneForStateAndCity('Selangor', 'Petaling Jaya'), 'SGR01');
+    });
+  });
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+  group('PrayerTime', () {
+    test('parses Aladhan payload and round-trips JSON', () {
+      final pt = PrayerTime.fromAladhan(
+        {
+          'Fajr': '05:43 (MYT)',
+          'Sunrise': '07:01 (MYT)',
+          'Dhuhr': '13:10 (MYT)',
+          'Asr': '16:28 (MYT)',
+          'Maghrib': '19:15 (MYT)',
+          'Isha': '20:26 (MYT)',
+        },
+        '29-11-2026',
+      );
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+      expect(pt.fajr, DateTime(2026, 11, 29, 5, 43));
+      expect(pt.isha, DateTime(2026, 11, 29, 20, 26));
+
+      final roundTripped = PrayerTime.fromJson(pt.toJson());
+      expect(roundTripped.dhuhr, pt.dhuhr);
+      expect(roundTripped.maghrib, pt.maghrib);
+    });
   });
 }

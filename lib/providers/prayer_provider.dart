@@ -1,5 +1,6 @@
 import 'dart:convert';
-import 'package:flutter/material.dart';
+import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:home_widget/home_widget.dart';
 import 'package:hijri/hijri_calendar.dart';
@@ -315,6 +316,9 @@ class PrayerProvider with ChangeNotifier {
 
   Future<void> _updateHomeWidget() async {
     try {
+      if (!kIsWeb && Platform.isIOS) {
+        await HomeWidget.setAppGroupId('group.my.i906.solat.solatMalaysia');
+      }
       _lang = await LocaleProvider.savedLanguage();
       final todayPrayer = getTodayPrayer();
       if (todayPrayer == null) return;
@@ -393,6 +397,7 @@ class PrayerProvider with ChangeNotifier {
       await HomeWidget.updateWidget(
         name: 'SolatWidgetProvider',
         androidName: 'SolatWidgetProvider',
+        iOSName: 'SolatWidget',
       );
     } catch (e) {
       debugPrint('Error updating home widget: $e');

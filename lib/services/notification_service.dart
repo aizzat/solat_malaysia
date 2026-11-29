@@ -183,11 +183,23 @@ class NotificationService {
     }
   }
 
-  static DarwinNotificationDetails _buildDarwinDetails() {
-    return const DarwinNotificationDetails(
+  static DarwinNotificationDetails _buildDarwinDetails(String sound, [String? prayer]) {
+    String? soundFile;
+    if (sound == 'voice' && prayer != null && _voiceClips.containsKey(prayer)) {
+      soundFile = '${_voiceClips[prayer]!}.caf';
+    } else if (sound == 'beep') {
+      soundFile = 'beep.caf';
+    } else if (sound == 'chime') {
+      soundFile = 'chime.caf';
+    }
+
+    return DarwinNotificationDetails(
       presentAlert: true,
       presentBadge: true,
       presentSound: true,
+      presentBanner: true,
+      presentList: true,
+      sound: soundFile,
     );
   }
 
@@ -235,7 +247,7 @@ class NotificationService {
         scheduledDate: tz.TZDateTime.from(time, tz.local),
         notificationDetails: NotificationDetails(
           android: _buildAndroidDetails(sound, prayerName),
-          iOS: _buildDarwinDetails(),
+          iOS: _buildDarwinDetails(sound, prayerName),
         ),
         // Without the exact-alarm permission an exact schedule throws and the
         // notification (and its sound) is lost; fall back to an inexact alarm.
@@ -263,7 +275,7 @@ class NotificationService {
       body: AppStrings.get(lang, 'notif.testBody'),
       notificationDetails: NotificationDetails(
         android: _buildAndroidDetails(sound, 'Dhuhr'),
-        iOS: _buildDarwinDetails(),
+        iOS: _buildDarwinDetails(sound, 'Dhuhr'),
       ),
     );
   }
