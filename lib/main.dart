@@ -1,3 +1,5 @@
+import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:provider/provider.dart';
@@ -31,18 +33,20 @@ void main() async {
   await initializeDateFormatting('en');
   await NotificationService.initialize();
   
-  Workmanager().initialize(
-    callbackDispatcher, 
-  );
-  Workmanager().registerPeriodicTask(
-    "solat_malaysia_background_update",
-    "background_update",
-    frequency: const Duration(hours: 4), // Update every 4 hours
-    existingWorkPolicy: ExistingPeriodicWorkPolicy.update,
-    constraints: Constraints(
-      networkType: NetworkType.connected,
-    ),
-  );
+  if (!kIsWeb && Platform.isAndroid) {
+    Workmanager().initialize(
+      callbackDispatcher,
+    );
+    Workmanager().registerPeriodicTask(
+      "solat_malaysia_background_update",
+      "background_update",
+      frequency: const Duration(hours: 4), // Update every 4 hours
+      existingWorkPolicy: ExistingPeriodicWorkPolicy.update,
+      constraints: Constraints(
+        networkType: NetworkType.connected,
+      ),
+    );
+  }
 
   runApp(
     MultiProvider(

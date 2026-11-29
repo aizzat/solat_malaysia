@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
@@ -17,8 +18,16 @@ class NotificationService {
     const AndroidInitializationSettings initializationSettingsAndroid =
         AndroidInitializationSettings('@mipmap/launcher_icon');
 
+    const DarwinInitializationSettings initializationSettingsDarwin =
+        DarwinInitializationSettings(
+      requestAlertPermission: false,
+      requestBadgePermission: false,
+      requestSoundPermission: false,
+    );
+
     const InitializationSettings initializationSettings = InitializationSettings(
       android: initializationSettingsAndroid,
+      iOS: initializationSettingsDarwin,
     );
 
     await flutterLocalNotificationsPlugin.initialize(settings: initializationSettings);
@@ -104,7 +113,20 @@ class NotificationService {
     }
   }
 
+  static IOSFlutterLocalNotificationsPlugin? get _ios =>
+      flutterLocalNotificationsPlugin.resolvePlatformSpecificImplementation<
+          IOSFlutterLocalNotificationsPlugin>();
+
   static Future<void> requestPermissions() async {
+    final ios = _ios;
+    if (ios != null) {
+      await ios.requestPermissions(
+        alert: true,
+        badge: true,
+        sound: true,
+      );
+    }
+
     final android = _android;
     if (android == null) return;
     await android.requestNotificationsPermission();
@@ -161,6 +183,26 @@ class NotificationService {
     }
   }
 
+  static DarwinNotificationDetails _buildDarwinDetails(String sound, [String? prayer]) {
+    String? soundFile;
+    if (sound == 'voice' && prayer != null && _voiceClips.containsKey(prayer)) {
+      soundFile = '${_voiceClips[prayer]!}.caf';
+    } else if (sound == 'beep') {
+      soundFile = 'beep.caf';
+    } else if (sound == 'chime') {
+      soundFile = 'chime.caf';
+    }
+
+    return DarwinNotificationDetails(
+      presentAlert: true,
+      presentBadge: true,
+      presentSound: true,
+      presentBanner: true,
+      presentList: true,
+      sound: soundFile,
+    );
+  }
+
   static Future<void> schedulePrayerNotifications(List<PrayerTime> prayerTimes) async {
     await ensureChannels();
     // Cancel existing notifications
@@ -168,20 +210,29 @@ class NotificationService {
 
     int id = 0;
     final now = DateTime.now();
+    // iOS enforces a 64 pending local notification limit per app.
+    final int maxScheduled = (!kIsWeb && Platform.isIOS) ? 60 : 1000;
 
     for (var pt in prayerTimes) {
       if (pt.date.isBefore(now.subtract(const Duration(days: 1)))) continue; // Skip past days
 
-      await _schedule(id++, 'Fajr', pt.fajr);
-      await _schedule(id++, 'Dhuhr', pt.dhuhr);
-      await _schedule(id++, 'Asr', pt.asr);
-      await _schedule(id++, 'Maghrib', pt.maghrib);
-      await _schedule(id++, 'Isha', pt.isha);
+      for (final entry in {
+        'Fajr': pt.fajr,
+        'Dhuhr': pt.dhuhr,
+        'Asr': pt.asr,
+        'Maghrib': pt.maghrib,
+        'Isha': pt.isha,
+      }.entries) {
+        if (id >= maxScheduled) return;
+        if (await _schedule(id, entry.key, entry.value)) {
+          id++;
+        }
+      }
     }
   }
 
-  static Future<void> _schedule(int id, String prayerName, DateTime time) async {
-    if (time.isBefore(DateTime.now())) return;
+  static Future<bool> _schedule(int id, String prayerName, DateTime time) async {
+    if (time.isBefore(DateTime.now())) return false;
 
     final sound = await _getSelectedSound();
     final lang = await LocaleProvider.savedLanguage();
@@ -196,6 +247,7 @@ class NotificationService {
         scheduledDate: tz.TZDateTime.from(time, tz.local),
         notificationDetails: NotificationDetails(
           android: _buildAndroidDetails(sound, prayerName),
+          iOS: _buildDarwinDetails(sound, prayerName),
         ),
         // Without the exact-alarm permission an exact schedule throws and the
         // notification (and its sound) is lost; fall back to an inexact alarm.
@@ -203,8 +255,10 @@ class NotificationService {
             ? AndroidScheduleMode.exactAllowWhileIdle
             : AndroidScheduleMode.inexactAllowWhileIdle,
       );
+      return true;
     } catch (e) {
       debugPrint('Failed to schedule $prayerName notification: $e');
+      return false;
     }
   }
 
@@ -221,6 +275,7 @@ class NotificationService {
       body: AppStrings.get(lang, 'notif.testBody'),
       notificationDetails: NotificationDetails(
         android: _buildAndroidDetails(sound, 'Dhuhr'),
+        iOS: _buildDarwinDetails(sound, 'Dhuhr'),
       ),
     );
   }
